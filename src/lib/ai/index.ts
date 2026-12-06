@@ -1,0 +1,86 @@
+import type {
+  AppSettings,
+  Confidence,
+  DetailAnalysis,
+  DetailExtraction,
+  GridMatch,
+  ScanCandidate,
+  SearchProfile,
+  Verdict,
+} from '../../types';
+import { callClaude } from './claude';
+import { AIError } from './errors';
+import { callGemini } from './gemini';
+import { buildDetailPrompt, buildGridPrompt, type PromptRequest } from './prompts';
+
+export { AIError, toUserMessage } from './errors';
+
+export function activeModel(settings: AppSettings): string {
+  return settings.activeProvider === 'gemini' ? settings.geminiModel : settings.claudeModel;
+}
+
+function callProvider(settings: AppSettings, req: PromptRequest): Promise<unknown> {
+  return settings.activeProvider === 'gemini'
+    ? callGemini(settings.geminiApiKey, settings.geminiModel, req)
+    : callClaude(settings.claudeApiKey, settings.claudeModel, req);
+}
+
+const strArray = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()) : [];
+
+const CONFIDENCES: Confidence[] = ['high', 'medium', 'low'];
+const VERDICTS: Verdict[] = ['strong_match', 'potential_match', 'pass'];
+
+export async function runGridScan(
+  settings: AppSettings,
+  profile: SearchProfile,
+  candidates: ScanCandidate[],
+): Promise<GridMatch[]> {
+  const raw = (await callProvider(settings, buildGridPrompt(profile, candidates))) as {
+    matches?: unknown;
+  };
+  if (!raw || !Array.isArray(raw.matches)) {
+    throw new AIError('bad_response', 'The AI response did not contain a "matches" list.');
+  }
+  const validIds = new Set(candidates.map((c) => c.listingId));
+  const seen = new Set<string>();
+  const out: GridMatch[] = [];
+  for (const m of raw.matches as Record<string, unknown>[]) {
+    const id = String(m?.id ?? '');
+    // Drop hallucinated or duplicate ids.
+    if (!validIds.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    const confidence = CONFIDENCES.includes(m.confidence as Confidence)
+      ? (m.confidence as Confidence)
+      : 'medium';
+    out.push({
+      id,
+      confidence,
+      reason: typeof m.reason === 'string' ? m.reason : '',
+      specs: strArray(m.specs).slice(0, 6),
+    });
+  }
+  const rank = { high: 0, medium: 1, low: 2 } as const;
+  return out.sort((a, b) => rank[a.confidence] - rank[b.confidence]);
+}
+
+export async function runDetailAnalysis(
+  settings: AppSettings,
+  profile: SearchProfile,
+  detail: DetailExtraction,
+): Promise<DetailAnalysis> {
+  const raw = (await callProvider(settings, buildDetailPrompt(profile, detail))) as Record<
+    string,
+    unknown
+  >;
+  if (!raw || typeof raw !== 'object' || !VERDICTS.includes(raw.verdict as Verdict)) {
+    throw new AIError('bad_response', 'The AI response did not contain a valid verdict.');
+  }
+  return {
+    verdict: raw.verdict as Verdict,
+    summary: typeof raw.summary === 'string' ? raw.summary : '',
+    pros: strArray(raw.pros),
+    redFlags: strArray(raw.redFlags),
+    sellerQuestions: strArray(raw.sellerQuestions).slice(0, 2),
+  };
+}

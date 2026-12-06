@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "MarketplaceHelper",
+  "short_name": "MPHelper",
+  "version": "0.1.0",
+  "description": "AI shopping assistant for Facebook Marketplace: drag-select listings and let Gemini or Claude find the matches.",
+  "permissions": ["sidePanel", "storage", "activeTab", "scripting"],
+  "host_permissions": [
+    "https://www.facebook.com/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.anthropic.com/*"
+  ],
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "Open MarketplaceHelper"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.facebook.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "start-selection": {
+      "suggested_key": { "default": "Alt+S" },
+      "description": "Select an area of the Marketplace page to scan"
+    }
+  }
+}
