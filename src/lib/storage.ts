@@ -63,8 +63,33 @@ export async function setKey<K extends keyof StorageSchema>(
   await chrome.storage.local.set({ [key]: value });
 }
 
+// ---------- Write lock ----------
+
+/**
+ * Every helper below that reads a key, changes it and writes it back runs under
+ * this lock, so two writers (two quick clicks, the side panel and the service
+ * worker) never read the same old value and overwrite each other's change.
+ * Extension pages and the service worker share one origin, so navigator.locks
+ * serializes across them. Page (content) scripts must not write: they ask the
+ * service worker instead (see PAGE_LISTING_ACTION).
+ */
+let localChain: Promise<unknown> = Promise.resolve();
+
+export function withStorageLock<T>(fn: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.locks) {
+    return navigator.locks.request('mph-storage', fn) as Promise<T>;
+  }
+  const run = localChain.then(fn, fn);
+  localChain = run.catch(() => undefined);
+  return run;
+}
+
 /** Seeds defaults on first run and returns a complete snapshot. */
 export async function loadAll(): Promise<StorageSchema> {
+  return withStorageLock(loadAllLocked);
+}
+
+async function loadAllLocked(): Promise<StorageSchema> {
   const raw = (await chrome.storage.local.get([
     'settings',
     'profiles',
@@ -137,9 +162,11 @@ export async function getSettings(): Promise<AppSettings> {
 }
 
 export async function updateSettings(partial: Partial<AppSettings>): Promise<AppSettings> {
-  const next = { ...(await getSettings()), ...partial };
-  await setKey('settings', next);
-  return next;
+  return withStorageLock(async () => {
+    const next = { ...(await getSettings()), ...partial };
+    await setKey('settings', next);
+    return next;
+  });
 }
 
 // ---------- Profiles ----------
@@ -153,40 +180,44 @@ export function newProfileId(): string {
 }
 
 export async function upsertProfile(profile: SearchProfile): Promise<void> {
-  const profiles = await getProfiles();
-  const idx = profiles.findIndex((p) => p.id === profile.id);
-  const next = [...profiles];
-  if (idx >= 0) next[idx] = profile;
-  else next.push(profile);
-  await setKey('profiles', next);
+  return withStorageLock(async () => {
+    const profiles = await getProfiles();
+    const idx = profiles.findIndex((p) => p.id === profile.id);
+    const next = [...profiles];
+    if (idx >= 0) next[idx] = profile;
+    else next.push(profile);
+    await setKey('profiles', next);
+  });
 }
 
 /** Deletes a profile along with its scoped listings and last scan. */
 export async function deleteProfile(profileId: string): Promise<void> {
-  const [profiles, listings, lastScans, detailScans, pageMarks, settings] = await Promise.all([
-    getProfiles(),
-    getListingsMap(),
-    getKey('lastScans'),
-    getKey('detailScans'),
-    getKey('pageMarks'),
-    getSettings(),
-  ]);
-  const remaining = profiles.filter((p) => p.id !== profileId);
-  if (!remaining.length) throw new Error('At least one Search Profile is required.');
-  const { [profileId]: _l, ...restListings } = listings;
-  const { [profileId]: _s, ...restScans } = lastScans ?? {};
-  const { [profileId]: _d, ...restDetails } = detailScans ?? {};
-  const { [profileId]: _m, ...restMarks } = pageMarks ?? {};
-  await chrome.storage.local.set({
-    profiles: remaining,
-    listings: restListings,
-    lastScans: restScans,
-    detailScans: restDetails,
-    pageMarks: restMarks,
-    settings:
-      settings.activeProfileId === profileId
-        ? { ...settings, activeProfileId: remaining[0].id }
-        : settings,
+  return withStorageLock(async () => {
+    const [profiles, listings, lastScans, detailScans, pageMarks, settings] = await Promise.all([
+      getProfiles(),
+      getListingsMap(),
+      getKey('lastScans'),
+      getKey('detailScans'),
+      getKey('pageMarks'),
+      getSettings(),
+    ]);
+    const remaining = profiles.filter((p) => p.id !== profileId);
+    if (!remaining.length) throw new Error('At least one Search Profile is required.');
+    const { [profileId]: _l, ...restListings } = listings;
+    const { [profileId]: _s, ...restScans } = lastScans ?? {};
+    const { [profileId]: _d, ...restDetails } = detailScans ?? {};
+    const { [profileId]: _m, ...restMarks } = pageMarks ?? {};
+    await chrome.storage.local.set({
+      profiles: remaining,
+      listings: restListings,
+      lastScans: restScans,
+      detailScans: restDetails,
+      pageMarks: restMarks,
+      settings:
+        settings.activeProfileId === profileId
+          ? { ...settings, activeProfileId: remaining[0].id }
+          : settings,
+    });
   });
 }
 
@@ -203,14 +234,16 @@ export async function getProfileListings(
 }
 
 export async function putListing(profileId: string, record: ListingRecord): Promise<void> {
-  const map = await getListingsMap();
-  const existing = map[profileId]?.[record.listingId];
-  map[profileId] = {
-    ...map[profileId],
-    // Keep user notes when a listing changes status.
-    [record.listingId]: { ...existing, ...record, updatedAt: Date.now() },
-  };
-  await setKey('listings', map);
+  return withStorageLock(async () => {
+    const map = await getListingsMap();
+    const existing = map[profileId]?.[record.listingId];
+    map[profileId] = {
+      ...map[profileId],
+      // Keep user notes when a listing changes status.
+      [record.listingId]: { ...existing, ...record, updatedAt: Date.now() },
+    };
+    await setKey('listings', map);
+  });
 }
 
 export async function updateListing(
@@ -218,29 +251,35 @@ export async function updateListing(
   listingId: string,
   partial: Partial<ListingRecord>,
 ): Promise<void> {
-  const map = await getListingsMap();
-  const existing = map[profileId]?.[listingId];
-  if (!existing) return;
-  map[profileId] = {
-    ...map[profileId],
-    [listingId]: { ...existing, ...partial, updatedAt: Date.now() },
-  };
-  await setKey('listings', map);
+  return withStorageLock(async () => {
+    const map = await getListingsMap();
+    const existing = map[profileId]?.[listingId];
+    if (!existing) return;
+    map[profileId] = {
+      ...map[profileId],
+      [listingId]: { ...existing, ...partial, updatedAt: Date.now() },
+    };
+    await setKey('listings', map);
+  });
 }
 
 export async function removeListing(profileId: string, listingId: string): Promise<void> {
-  const map = await getListingsMap();
-  if (!map[profileId]?.[listingId]) return;
-  const { [listingId]: _removed, ...rest } = map[profileId];
-  map[profileId] = rest;
-  await setKey('listings', map);
+  return withStorageLock(async () => {
+    const map = await getListingsMap();
+    if (!map[profileId]?.[listingId]) return;
+    const { [listingId]: _removed, ...rest } = map[profileId];
+    map[profileId] = rest;
+    await setKey('listings', map);
+  });
 }
 
 // ---------- Last scan ----------
 
 export async function setLastScan(profileId: string, scan: GridScan): Promise<void> {
-  const scans = (await getKey('lastScans')) ?? {};
-  await setKey('lastScans', { ...scans, [profileId]: scan });
+  return withStorageLock(async () => {
+    const scans = (await getKey('lastScans')) ?? {};
+    await setKey('lastScans', { ...scans, [profileId]: scan });
+  });
 }
 
 // ---------- Page marks ----------
@@ -261,32 +300,38 @@ function marksFromScan(scan: GridScan): Record<string, PageMark> {
 
 /** Adds a grid scan's verdicts to the profile's page marks (newest verdict wins). */
 export async function addPageMarks(profileId: string, scan: GridScan): Promise<void> {
-  const all = (await getKey('pageMarks')) ?? {};
-  const fresh = marksFromScan(scan);
-  // Re-insert rescanned ids at the end so the oldest marks are the ones trimmed.
-  const kept = Object.entries(all[profileId] ?? {}).filter(([id]) => !(id in fresh));
-  const merged = [...kept, ...Object.entries(fresh)].slice(-MAX_PAGE_MARKS_PER_PROFILE);
-  await setKey('pageMarks', { ...all, [profileId]: Object.fromEntries(merged) });
+  return withStorageLock(async () => {
+    const all = (await getKey('pageMarks')) ?? {};
+    const fresh = marksFromScan(scan);
+    // Re-insert rescanned ids at the end so the oldest marks are the ones trimmed.
+    const kept = Object.entries(all[profileId] ?? {}).filter(([id]) => !(id in fresh));
+    const merged = [...kept, ...Object.entries(fresh)].slice(-MAX_PAGE_MARKS_PER_PROFILE);
+    await setKey('pageMarks', { ...all, [profileId]: Object.fromEntries(merged) });
+  });
 }
 
 export async function clearPageMarks(profileId: string): Promise<void> {
-  const all = (await getKey('pageMarks')) ?? {};
-  const { [profileId]: _cleared, ...rest } = all;
-  await setKey('pageMarks', rest);
+  return withStorageLock(async () => {
+    const all = (await getKey('pageMarks')) ?? {};
+    const { [profileId]: _cleared, ...rest } = all;
+    await setKey('pageMarks', rest);
+  });
 }
 
 const MAX_DETAIL_SCANS_PER_PROFILE = 50;
 
 export async function setDetailScan(profileId: string, scan: DetailScan): Promise<void> {
-  const all = (await getKey('detailScans')) ?? {};
-  const forProfile = { ...all[profileId], [scan.listing.listingId]: scan };
-  // Keep only the most recent analyses so storage doesn't grow without bound.
-  const kept = Object.values(forProfile)
-    .sort((a, b) => b.scannedAt - a.scannedAt)
-    .slice(0, MAX_DETAIL_SCANS_PER_PROFILE);
-  await setKey('detailScans', {
-    ...all,
-    [profileId]: Object.fromEntries(kept.map((s) => [s.listing.listingId, s])),
+  return withStorageLock(async () => {
+    const all = (await getKey('detailScans')) ?? {};
+    const forProfile = { ...all[profileId], [scan.listing.listingId]: scan };
+    // Keep only the most recent analyses so storage doesn't grow without bound.
+    const kept = Object.values(forProfile)
+      .sort((a, b) => b.scannedAt - a.scannedAt)
+      .slice(0, MAX_DETAIL_SCANS_PER_PROFILE);
+    await setKey('detailScans', {
+      ...all,
+      [profileId]: Object.fromEntries(kept.map((s) => [s.listing.listingId, s])),
+    });
   });
 }
 

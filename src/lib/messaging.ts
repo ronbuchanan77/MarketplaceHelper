@@ -1,4 +1,4 @@
-import type { DetailExtraction, PageType, ScanCandidate, ScanMode } from '../types';
+import type { DetailExtraction, ListingRecord, PageType, ScanCandidate, ScanMode } from '../types';
 
 // ---------- Side panel / service worker -> content script ----------
 
@@ -46,6 +46,31 @@ export function isFromContentMessage(msg: unknown): msg is FromContentMessage {
     t === 'DETAIL_RESULT' ||
     t === 'EXTRACTION_ERROR'
   );
+}
+
+// ---------- Content script -> service worker ----------
+
+/**
+ * Discard / Restore clicked on a card in the page. The page script runs in
+ * Facebook's origin, where the storage lock can't reach the side panel, so the
+ * service worker does the write under the lock.
+ */
+export type ToWorkerMessage =
+  | { type: 'PAGE_LISTING_ACTION'; action: 'discard'; profileId: string; record: ListingRecord }
+  | { type: 'PAGE_LISTING_ACTION'; action: 'restore'; profileId: string; listingId: string };
+
+export interface WorkerActionResponse {
+  ok: boolean;
+  error?: string;
+}
+
+export function isToWorkerMessage(msg: unknown): msg is ToWorkerMessage {
+  return (msg as { type?: string } | null)?.type === 'PAGE_LISTING_ACTION';
+}
+
+export async function sendToWorker(message: ToWorkerMessage): Promise<void> {
+  const res = (await chrome.runtime.sendMessage(message)) as WorkerActionResponse | undefined;
+  if (!res?.ok) throw new Error(res?.error ?? 'MarketplaceHelper: the background worker did not answer.');
 }
 
 // ---------- Side panel lifetime ----------

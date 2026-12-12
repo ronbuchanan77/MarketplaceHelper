@@ -1,10 +1,27 @@
 import {
+  isToWorkerMessage,
   pageTypeFromUrl,
   sendToTab,
   SIDE_PANEL_PORT,
   type StartSelectionResponse,
+  type WorkerActionResponse,
 } from '../lib/messaging';
-import { getSettings, updateSettings } from '../lib/storage';
+import { getSettings, putListing, removeListing, updateSettings } from '../lib/storage';
+
+// Discard / Restore from a card on the page: written here, under the storage lock
+// the side panel also uses (the page script can't share that lock).
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (!isToWorkerMessage(message)) return false;
+  const done =
+    message.action === 'discard'
+      ? putListing(message.profileId, message.record)
+      : removeListing(message.profileId, message.listingId);
+  done.then(
+    () => sendResponse({ ok: true } satisfies WorkerActionResponse),
+    (err: unknown) => sendResponse({ ok: false, error: String(err) } satisfies WorkerActionResponse),
+  );
+  return true; // respond asynchronously
+});
 
 // When the last open side panel closes, put the Marketplace page back to
 // Facebook's own layout. Each panel holds a port open; it disconnects on close.

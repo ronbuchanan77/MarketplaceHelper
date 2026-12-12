@@ -72,7 +72,7 @@ export async function runGridScan(
     for (const r of raw.rejected as Record<string, unknown>[]) {
       const id = String(r?.id ?? '');
       if (validIds.has(id) && !seen.has(id) && !reasons.has(id) && typeof r.reason === 'string') {
-        reasons.set(id, r.reason.trim());
+        reasons.set(id, shortReason(r.reason));
       }
     }
   }
@@ -81,6 +81,17 @@ export async function runGridScan(
     .map((c) => ({ id: c.listingId, reason: reasons.get(c.listingId) || 'No reason given by the AI.' }));
 
   return { matches: out, rejected };
+}
+
+/** Rejection reasons are shown on a small card: keep them to 25 characters, cut at a word. */
+const MAX_REASON_CHARS = 25;
+
+export function shortReason(reason: string): string {
+  const s = reason.trim().replace(/\s+/g, ' ');
+  if (s.length <= MAX_REASON_CHARS) return s;
+  const cut = s.slice(0, MAX_REASON_CHARS - 1);
+  const atWord = cut.lastIndexOf(' ');
+  return `${(atWord >= 8 ? cut.slice(0, atWord) : cut).replace(/[\s,;:.\-]+$/, '')}\u2026`;
 }
 
 export async function runDetailAnalysis(

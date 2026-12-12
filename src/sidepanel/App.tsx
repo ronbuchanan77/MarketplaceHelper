@@ -117,10 +117,17 @@ export default function App() {
     [data, profile],
   );
   const pageMarkCounts = useMemo(() => {
-    const marks = Object.values((profile && data?.pageMarks[profile.id]) ?? {});
-    const matched = marks.filter((m) => normalizePageMark(m).verdict === 'match').length;
+    // Count only what the page shows as Matched / Not Matched: your own Discard or
+    // Shortlist replaces the AI's mark on the card.
+    const marks = Object.entries((profile && data?.pageMarks[profile.id]) ?? {})
+      .filter(([id]) => {
+        const status = records[id]?.status;
+        return status !== 'discarded' && status !== 'shortlisted';
+      })
+      .map(([, m]) => normalizePageMark(m));
+    const matched = marks.filter((m) => m.verdict === 'match').length;
     return { matched, notMatched: marks.length - matched };
-  }, [data, profile]);
+  }, [data, profile, records]);
   const shortlisted = useMemo(() => byStatus(records, 'shortlisted'), [records]);
   const discarded = useMemo(() => byStatus(records, 'discarded'), [records]);
 
@@ -421,6 +428,7 @@ export default function App() {
             viewingDetailId={viewingDetailId}
             onViewDetail={showDetail}
             onBack={backToList}
+            marksOnPage={data.settings.dimDiscardedOnPage}
             {...listingHandlers}
           />
         )}

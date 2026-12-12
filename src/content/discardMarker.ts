@@ -4,9 +4,8 @@ import {
   getSettings,
   normalizePageMark,
   onStorageChange,
-  putListing,
-  removeListing,
 } from '../lib/storage';
+import { sendToWorker } from '../lib/messaging';
 import {
   anchorRect,
   canonicalItemUrl,
@@ -99,6 +98,7 @@ function ensureStyles() {
 function clearMark(anchor: HTMLAnchorElement) {
   if (!anchor.hasAttribute('data-mph-state')) return;
   anchor.removeAttribute('data-mph-state');
+  anchor.removeAttribute('data-mph-discarded');
   anchor.removeAttribute('data-mph-outline');
   anchor.querySelectorAll(':scope > [data-mph-note]').forEach((n) => n.remove());
 }
@@ -115,6 +115,8 @@ function setMark(anchor: HTMLAnchorElement, mark: Mark, withNote: boolean) {
   if (anchor.getAttribute('data-mph-state') === state && noteOk) return;
 
   anchor.setAttribute('data-mph-state', state);
+  if (state === 'discarded') anchor.setAttribute('data-mph-discarded', 'true');
+  else anchor.removeAttribute('data-mph-discarded');
   // Outline only the note-holding (largest) link so a card gets one ring.
   if (state === 'match' && withNote) anchor.setAttribute('data-mph-outline', 'match');
   else anchor.removeAttribute('data-mph-outline');
@@ -153,9 +155,11 @@ function actionButton(anchor: HTMLAnchorElement, action: MarkAction): HTMLElemen
     e.preventDefault();
     e.stopPropagation();
   };
-  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'auxclick']) {
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
     btn.addEventListener(type, (e) => e.stopPropagation());
   }
+  // A middle click would otherwise open the listing in a new tab (the link's default).
+  btn.addEventListener('auxclick', swallow);
   btn.addEventListener('click', (e) => {
     swallow(e);
     runAction(anchor, action).catch(console.warn);
@@ -172,7 +176,9 @@ async function runAction(anchor: HTMLAnchorElement, action: MarkAction): Promise
   const id = listingIdFromHref(anchor.getAttribute('href'));
   if (!id || !activeProfileId) return;
   // The storage change re-runs loadState, which re-marks the card.
-  if (action === 'restore') return removeListing(activeProfileId, id);
+  if (action === 'restore') {
+    return sendToWorker({ type: 'PAGE_LISTING_ACTION', action, profileId: activeProfileId, listingId: id });
+  }
   const { title, price, location: place } = parseCardLines(cardLines(anchor));
   const matchReason = matched.get(id);
   const rejectReason = rejected.get(id);
@@ -182,15 +188,20 @@ async function runAction(anchor: HTMLAnchorElement, action: MarkAction): Promise
       : rejectReason
         ? `Not matched: ${rejectReason}`
         : undefined;
-  await putListing(activeProfileId, {
-    listingId: id,
-    url: canonicalItemUrl(id),
-    title,
-    price,
-    location: place,
-    status: 'discarded',
-    aiSummary,
-    updatedAt: Date.now(),
+  await sendToWorker({
+    type: 'PAGE_LISTING_ACTION',
+    action,
+    profileId: activeProfileId,
+    record: {
+      listingId: id,
+      url: canonicalItemUrl(id),
+      title,
+      price,
+      location: place,
+      status: 'discarded',
+      aiSummary,
+      updatedAt: Date.now(),
+    },
   });
 }
 
@@ -231,13 +242,18 @@ export function applyMarks(): void {
   }
 }
 
+/** Bumped per loadState call, so a slower, older load never overwrites a newer one. */
+let loadGeneration = 0;
+
 async function loadState(): Promise<void> {
+  const generation = ++loadGeneration;
   const settings = await getSettings();
-  enabled = settings.dimDiscardedOnPage;
   const records = Object.values(await getProfileListings(settings.activeProfileId));
+  const stored = (await getKey('pageMarks'))?.[settings.activeProfileId] ?? {};
+  if (generation !== loadGeneration) return;
+  enabled = settings.dimDiscardedOnPage;
   discarded = new Set(records.filter((r) => r.status === 'discarded').map((r) => r.listingId));
   saved = new Set(records.filter((r) => r.status === 'shortlisted').map((r) => r.listingId));
-  const stored = (await getKey('pageMarks'))?.[settings.activeProfileId] ?? {};
   const marks = Object.entries(stored).map(([id, v]) => [id, normalizePageMark(v)] as const);
   activeProfileId = settings.activeProfileId;
   matched = new Map(
