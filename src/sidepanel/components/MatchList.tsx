@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  ChevronDown,
   ChevronRight,
   Copy,
   FileSearch,
@@ -17,6 +18,7 @@ import type {
   GridScan,
   ListingRecord,
   MatchResult,
+  RejectedResult,
   Verdict,
 } from '../../types';
 import ListingActions from './ListingActions';
@@ -132,7 +134,8 @@ export default function MatchList({
           </p>
           {gridScan.matches.length === 0 ? (
             <Empty icon={<SearchX size={22} />} title="No matches in that selection">
-              None of the selected listings fit this profile. Scroll on and scan the next batch.
+              None of the selected listings fit this profile.
+              {gridScan.rejected?.length ? ' See why below.' : ' Scroll on and scan the next batch.'}
             </Empty>
           ) : (
             gridScan.matches.map((m) => (
@@ -145,6 +148,15 @@ export default function MatchList({
                 {...handlers}
               />
             ))
+          )}
+          {gridScan.rejected && gridScan.rejected.length > 0 && (
+            <RejectedSection
+              // Remount per scan so the default open state follows the new results.
+              key={gridScan.scannedAt}
+              items={gridScan.rejected}
+              defaultOpen={gridScan.matches.length === 0}
+              onOpen={handlers.onOpen}
+            />
           )}
         </>
       )}
@@ -183,6 +195,49 @@ export default function MatchList({
         </section>
       )}
     </div>
+  );
+}
+
+function RejectedSection({
+  items,
+  defaultOpen,
+  onOpen,
+}: {
+  items: RejectedResult[];
+  defaultOpen: boolean;
+  onOpen: ListingHandlers['onOpen'];
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="pt-2">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="mb-1.5 flex w-full items-center gap-1 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 hover:text-slate-700"
+      >
+        {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+        Not a match ({items.length})
+      </button>
+      {open && (
+        <ul className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
+          {items.map(({ id, reason, candidate: c }) => (
+            <li key={id} className="px-3 py-2">
+              <div className="flex items-baseline gap-2">
+                <button
+                  onClick={(e) => onOpen(c.url, e.metaKey || e.ctrlKey)}
+                  className="min-w-0 flex-1 truncate text-left text-xs font-medium text-slate-800 hover:text-blue-700 hover:underline"
+                  title={c.title}
+                >
+                  {c.title || `Listing ${c.listingId}`}
+                </button>
+                {c.price && <span className="shrink-0 text-[11px] font-semibold text-slate-600">{c.price}</span>}
+              </div>
+              <p className="mt-0.5 text-[11px] leading-snug text-slate-500">{reason}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

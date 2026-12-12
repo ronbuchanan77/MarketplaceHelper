@@ -27,6 +27,7 @@ import type {
   ListingRecord,
   ListingStatus,
   MatchResult,
+  RejectedResult,
   ScanCandidate,
   ScanMode,
   StorageSchema,
@@ -169,9 +170,10 @@ export default function App() {
     const providerName = s.activeProvider === 'gemini' ? 'Gemini' : 'Claude';
     setStatus({ state: 'analyzing', label: `Asking ${providerName} about ${fresh.length} listing${fresh.length === 1 ? '' : 's'}…` });
     try {
-      const matches = await runGridScan(s, prof, fresh);
+      const { matches, rejected } = await runGridScan(s, prof, fresh);
       const byId = new Map(fresh.map((c) => [c.listingId, c]));
       const results: MatchResult[] = matches.map((m) => ({ ...m, candidate: byId.get(m.id)! }));
+      const rejectedResults: RejectedResult[] = rejected.map((r) => ({ ...r, candidate: byId.get(r.id)! }));
       await setLastScan(prof.id, {
         kind: 'grid',
         scannedAt: Date.now(),
@@ -180,6 +182,7 @@ export default function App() {
         scannedCount: fresh.length,
         skippedDiscarded: skipped,
         matches: results,
+        rejected: rejectedResults,
       });
       listScrollTop.current = 0;
       setViewingDetailId(null);

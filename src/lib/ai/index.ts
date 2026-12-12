@@ -4,6 +4,8 @@ import type {
   DetailAnalysis,
   DetailExtraction,
   GridMatch,
+  GridRejection,
+  GridScanResult,
   ScanCandidate,
   SearchProfile,
   Verdict,
@@ -35,9 +37,10 @@ export async function runGridScan(
   settings: AppSettings,
   profile: SearchProfile,
   candidates: ScanCandidate[],
-): Promise<GridMatch[]> {
+): Promise<GridScanResult> {
   const raw = (await callProvider(settings, buildGridPrompt(profile, candidates))) as {
     matches?: unknown;
+    rejected?: unknown;
   };
   if (!raw || !Array.isArray(raw.matches)) {
     throw new AIError('bad_response', 'The AI response did not contain a "matches" list.');
@@ -61,7 +64,23 @@ export async function runGridScan(
     });
   }
   const rank = { high: 0, medium: 1, low: 2 } as const;
-  return out.sort((a, b) => rank[a.confidence] - rank[b.confidence]);
+  out.sort((a, b) => rank[a.confidence] - rank[b.confidence]);
+
+  // Every scanned listing that is not a match gets a rejection reason, in scan order.
+  const reasons = new Map<string, string>();
+  if (Array.isArray(raw.rejected)) {
+    for (const r of raw.rejected as Record<string, unknown>[]) {
+      const id = String(r?.id ?? '');
+      if (validIds.has(id) && !seen.has(id) && !reasons.has(id) && typeof r.reason === 'string') {
+        reasons.set(id, r.reason.trim());
+      }
+    }
+  }
+  const rejected: GridRejection[] = candidates
+    .filter((c) => !seen.has(c.listingId))
+    .map((c) => ({ id: c.listingId, reason: reasons.get(c.listingId) || 'No reason given by the AI.' }));
+
+  return { matches: out, rejected };
 }
 
 export async function runDetailAnalysis(

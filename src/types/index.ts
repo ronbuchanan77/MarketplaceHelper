@@ -93,6 +93,21 @@ export interface MatchResult extends GridMatch {
   candidate: ScanCandidate;
 }
 
+/** A scanned listing the AI judged not to fit, with a short reason. */
+export interface GridRejection {
+  id: string;
+  reason: string;
+}
+
+export interface RejectedResult extends GridRejection {
+  candidate: ScanCandidate;
+}
+
+export interface GridScanResult {
+  matches: GridMatch[];
+  rejected: GridRejection[];
+}
+
 export type Verdict = 'strong_match' | 'potential_match' | 'pass';
 
 export interface DetailAnalysis {
@@ -111,6 +126,8 @@ export interface GridScan {
   scannedCount: number;
   skippedDiscarded: number;
   matches: MatchResult[];
+  /** Listings the AI rejected, with reasons. Missing on scans saved before this existed. */
+  rejected?: RejectedResult[];
 }
 
 export interface DetailScan {

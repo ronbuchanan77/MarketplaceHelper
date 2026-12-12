@@ -31,7 +31,7 @@ function profilePayload(profile: SearchProfile) {
 export const GRID_SCHEMA: JsonSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['matches'],
+  required: ['matches', 'rejected'],
   properties: {
     matches: {
       type: 'array',
@@ -51,6 +51,22 @@ export const GRID_SCHEMA: JsonSchema = {
         },
       },
     },
+    rejected: {
+      type: 'array',
+      description: 'Every candidate NOT in "matches", each with a short reason.',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'reason'],
+        properties: {
+          id: { type: 'string', description: 'The candidate id, copied exactly.' },
+          reason: {
+            type: 'string',
+            description: 'Why it does not fit, in 12 words or fewer, e.g. "Kids\' 24in bike, not an adult MTB".',
+          },
+        },
+      },
+    },
   },
 };
 
@@ -59,13 +75,14 @@ const GRID_SYSTEM = `You are a sharp, efficient shopping assistant screening Fac
 You receive the buyer's search profile (goal prompt, must-haves, dealbreakers) and a list of candidate cards. Each card only has short visible text: title (often truncated), price (a second price is the original/crossed-out price), and location.
 
 Rules:
-- Return ONLY candidates that plausibly match the buyer's goal. Omit obvious non-matches entirely; an empty "matches" array is fine.
-- Never include a candidate that clearly hits a dealbreaker.
+- Put candidates that plausibly match the buyer's goal in "matches"; an empty "matches" array is fine.
+- Put EVERY other candidate in "rejected" with a plain, specific reason of 12 words or fewer (e.g. "Aluminum frame, buyer wants carbon", "C$2,400 is well over budget", "Hit dealbreaker: needs repairs"). Every candidate id must appear exactly once, in either list.
+- Never put a candidate that clearly hits a dealbreaker in "matches".
 - "confidence": high = clearly matches the goal and must-haves; medium = likely but key info missing; low = long shot worth a look.
 - "reason": one concise sentence, mention price fit and the key caveat (e.g. truncated title, size unknown).
 - "specs": up to 4 short specs inferred from the text (brand, size, material, year...). Empty array if none.
 - Copy each "id" exactly as given.
-- Respond with JSON only, shaped as {"matches":[{"id":"...","confidence":"high|medium|low","reason":"...","specs":["..."]}]}.`;
+- Respond with JSON only, shaped as {"matches":[{"id":"...","confidence":"high|medium|low","reason":"...","specs":["..."]}],"rejected":[{"id":"...","reason":"..."}]}.`;
 
 export function buildGridPrompt(
   profile: SearchProfile,
@@ -80,7 +97,7 @@ export function buildGridPrompt(
     system: GRID_SYSTEM,
     user: JSON.stringify(payload),
     schema: GRID_SCHEMA,
-    maxOutputTokens: Math.min(8192, 1024 + candidates.length * 120),
+    maxOutputTokens: Math.min(8192, 1024 + candidates.length * 150),
   };
 }
 
