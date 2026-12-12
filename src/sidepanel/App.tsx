@@ -10,8 +10,11 @@ import {
   type StartSelectionResponse,
 } from '../lib/messaging';
 import {
+  addPageMarks,
+  clearPageMarks,
   deleteProfile,
   loadAll,
+  normalizePageMark,
   newProfileId,
   onStorageChange,
   putListing,
@@ -24,6 +27,7 @@ import {
 } from '../lib/storage';
 import type {
   DetailExtraction,
+  GridScan,
   ListingRecord,
   ListingStatus,
   MatchResult,
@@ -69,7 +73,7 @@ export default function App() {
   useEffect(() => {
     const refresh = () => loadAll().then(setData).catch(console.error);
     refresh();
-    return onStorageChange(['settings', 'profiles', 'listings', 'lastScans', 'detailScans'], refresh);
+    return onStorageChange(['settings', 'profiles', 'listings', 'lastScans', 'detailScans', 'pageMarks'], refresh);
   }, []);
 
   // ---------- The panel's own browser tab ----------
@@ -112,6 +116,11 @@ export default function App() {
     () => (profile && data ? data.detailScans[profile.id] ?? {} : {}),
     [data, profile],
   );
+  const pageMarkCounts = useMemo(() => {
+    const marks = Object.values((profile && data?.pageMarks[profile.id]) ?? {});
+    const matched = marks.filter((m) => normalizePageMark(m).verdict === 'match').length;
+    return { matched, notMatched: marks.length - matched };
+  }, [data, profile]);
   const shortlisted = useMemo(() => byStatus(records, 'shortlisted'), [records]);
   const discarded = useMemo(() => byStatus(records, 'discarded'), [records]);
 
@@ -174,7 +183,7 @@ export default function App() {
       const byId = new Map(fresh.map((c) => [c.listingId, c]));
       const results: MatchResult[] = matches.map((m) => ({ ...m, candidate: byId.get(m.id)! }));
       const rejectedResults: RejectedResult[] = rejected.map((r) => ({ ...r, candidate: byId.get(r.id)! }));
-      await setLastScan(prof.id, {
+      const scan: GridScan = {
         kind: 'grid',
         scannedAt: Date.now(),
         provider: s.activeProvider,
@@ -183,7 +192,9 @@ export default function App() {
         skippedDiscarded: skipped,
         matches: results,
         rejected: rejectedResults,
-      });
+      };
+      await setLastScan(prof.id, scan);
+      await addPageMarks(prof.id, scan);
       listScrollTop.current = 0;
       setViewingDetailId(null);
       setTab('matches');
@@ -378,6 +389,8 @@ export default function App() {
         onOpenMarketplace={goToMarketplace}
         onOpenSettings={() => setModal({ kind: 'settings' })}
         onDismiss={() => setStatus({ state: 'idle' })}
+        pageMarkCounts={pageMarkCounts}
+        onClearMarks={() => clearPageMarks(profile.id)}
       />
 
       <nav className="flex border-b border-slate-200 bg-white text-sm" role="tablist">

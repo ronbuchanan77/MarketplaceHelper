@@ -3,6 +3,7 @@ import type {
   DetailScan,
   GridScan,
   ListingRecord,
+  PageMark,
   ProfileListingsMap,
   SearchProfile,
   StorageSchema,
@@ -70,6 +71,7 @@ export async function loadAll(): Promise<StorageSchema> {
     'listings',
     'lastScans',
     'detailScans',
+    'pageMarks',
   ])) as Partial<StorageSchema>;
 
   const patch: Partial<StorageSchema> = {};
@@ -103,9 +105,29 @@ export async function loadAll(): Promise<StorageSchema> {
     patch.lastScans = lastScans;
     patch.detailScans = detailScans;
   }
+  // Before pageMarks existed the page showed the last grid scan; seed from it so
+  // those marks don't disappear on upgrade.
+  let pageMarks = raw.pageMarks;
+  if (!pageMarks) {
+    pageMarks = Object.fromEntries(
+      Object.entries(lastScans).map(([pid, scan]) => [pid, marksFromScan(scan)]),
+    );
+    patch.pageMarks = pageMarks;
+  } else if (
+    Object.values(pageMarks).some((m) => Object.values(m).some((v) => typeof v === 'string'))
+  ) {
+    // An earlier build stored bare verdict strings.
+    pageMarks = Object.fromEntries(
+      Object.entries(pageMarks).map(([pid, m]) => [
+        pid,
+        Object.fromEntries(Object.entries(m).map(([id, v]) => [id, normalizePageMark(v)])),
+      ]),
+    );
+    patch.pageMarks = pageMarks;
+  }
   if (Object.keys(patch).length) await chrome.storage.local.set(patch);
 
-  return { settings, profiles, listings, lastScans, detailScans };
+  return { settings, profiles, listings, lastScans, detailScans, pageMarks };
 }
 
 // ---------- Settings ----------
@@ -141,11 +163,12 @@ export async function upsertProfile(profile: SearchProfile): Promise<void> {
 
 /** Deletes a profile along with its scoped listings and last scan. */
 export async function deleteProfile(profileId: string): Promise<void> {
-  const [profiles, listings, lastScans, detailScans, settings] = await Promise.all([
+  const [profiles, listings, lastScans, detailScans, pageMarks, settings] = await Promise.all([
     getProfiles(),
     getListingsMap(),
     getKey('lastScans'),
     getKey('detailScans'),
+    getKey('pageMarks'),
     getSettings(),
   ]);
   const remaining = profiles.filter((p) => p.id !== profileId);
@@ -153,11 +176,13 @@ export async function deleteProfile(profileId: string): Promise<void> {
   const { [profileId]: _l, ...restListings } = listings;
   const { [profileId]: _s, ...restScans } = lastScans ?? {};
   const { [profileId]: _d, ...restDetails } = detailScans ?? {};
+  const { [profileId]: _m, ...restMarks } = pageMarks ?? {};
   await chrome.storage.local.set({
     profiles: remaining,
     listings: restListings,
     lastScans: restScans,
     detailScans: restDetails,
+    pageMarks: restMarks,
     settings:
       settings.activeProfileId === profileId
         ? { ...settings, activeProfileId: remaining[0].id }
@@ -216,6 +241,38 @@ export async function removeListing(profileId: string, listingId: string): Promi
 export async function setLastScan(profileId: string, scan: GridScan): Promise<void> {
   const scans = (await getKey('lastScans')) ?? {};
   await setKey('lastScans', { ...scans, [profileId]: scan });
+}
+
+// ---------- Page marks ----------
+
+const MAX_PAGE_MARKS_PER_PROFILE = 2000;
+
+/** Accepts both the current shape and the bare verdict string an earlier build stored. */
+export function normalizePageMark(v: PageMark | string): PageMark {
+  return typeof v === 'string' ? { verdict: v === 'match' ? 'match' : 'rejected' } : v;
+}
+
+function marksFromScan(scan: GridScan): Record<string, PageMark> {
+  const marks: Record<string, PageMark> = {};
+  for (const r of scan.rejected ?? []) marks[r.id] = { verdict: 'rejected', reason: r.reason };
+  for (const m of scan.matches) marks[m.id] = { verdict: 'match', reason: m.reason };
+  return marks;
+}
+
+/** Adds a grid scan's verdicts to the profile's page marks (newest verdict wins). */
+export async function addPageMarks(profileId: string, scan: GridScan): Promise<void> {
+  const all = (await getKey('pageMarks')) ?? {};
+  const fresh = marksFromScan(scan);
+  // Re-insert rescanned ids at the end so the oldest marks are the ones trimmed.
+  const kept = Object.entries(all[profileId] ?? {}).filter(([id]) => !(id in fresh));
+  const merged = [...kept, ...Object.entries(fresh)].slice(-MAX_PAGE_MARKS_PER_PROFILE);
+  await setKey('pageMarks', { ...all, [profileId]: Object.fromEntries(merged) });
+}
+
+export async function clearPageMarks(profileId: string): Promise<void> {
+  const all = (await getKey('pageMarks')) ?? {};
+  const { [profileId]: _cleared, ...rest } = all;
+  await setKey('pageMarks', rest);
 }
 
 const MAX_DETAIL_SCANS_PER_PROFILE = 50;

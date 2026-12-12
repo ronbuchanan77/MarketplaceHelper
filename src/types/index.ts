@@ -139,6 +139,16 @@ export interface DetailScan {
   analysis: DetailAnalysis;
 }
 
+export type PageVerdict = 'match' | 'rejected';
+
+/** The AI's verdict on a listing, as marked on the Marketplace page. */
+export interface PageMark {
+  verdict: PageVerdict;
+  /** The AI's reason. Shown on the card for rejected listings; saved as the
+   *  listing's AI summary when it is discarded from the page. */
+  reason?: string;
+}
+
 export interface StorageSchema {
   settings: AppSettings;
   profiles: SearchProfile[];
@@ -147,4 +157,9 @@ export interface StorageSchema {
   lastScans: Record<string, GridScan>;
   /** Detail analyses, per profile -> listingId (most recent ones kept). */
   detailScans: Record<string, Record<string, DetailScan>>;
+  /**
+   * Page marks per profile -> listingId. Every grid scan adds to these (a rescan
+   * overwrites a listing's verdict) until the user clears them.
+   */
+  pageMarks: Record<string, Record<string, PageMark>>;
 }

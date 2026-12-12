@@ -103,11 +103,11 @@ headers: {
       }
     ],
     "rejected": [
-      { "id": "9876543210", "reason": "Aluminum frame, buyer wants carbon" }
+      { "id": "9876543210", "reason": "Alloy frame" }
     ]
   }
   ```
-- `matches` holds only items that plausibly match the user's criteria. Every other candidate goes in `rejected` with a reason of 12 words or fewer, shown in the Side Panel's "Not a match" list.
+- `matches` holds only items that plausibly match the user's criteria. Every other candidate goes in `rejected` with a terse 2–4 word reason (at most 25 characters, it must fit on a small card), shown on the listing card on the Marketplace page as "Not Matched — <reason>".
 
 ### 3.6 Discarded Listing DOM Dimming (`src/content/discardMarker.ts`)
 - Maintain an in-memory `Set<string>` of discarded `listingId`s for the active Search Profile.

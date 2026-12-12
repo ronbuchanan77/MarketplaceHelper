@@ -92,9 +92,10 @@ export default function SettingsModal({ settings, onSave, onClose }: Props) {
             className="mt-0.5 h-4 w-4 accent-blue-600"
           />
           <span className="text-sm">
-            Dim discarded listings on the page
+            Mark listings on the page
             <span className="block text-xs text-slate-500">
-              Adds a “Discarded” pill and fades the card in the Marketplace feed.
+              In the Marketplace feed, gives AI matches a green border and a “Matched” label, and fades
+              discarded and non-matching cards with a “Discarded” / “Not Matched” label.
             </span>
           </span>
         </label>

@@ -62,7 +62,7 @@ export const GRID_SCHEMA: JsonSchema = {
           id: { type: 'string', description: 'The candidate id, copied exactly.' },
           reason: {
             type: 'string',
-            description: 'Why it does not fit, in 12 words or fewer, e.g. "Kids\' 24in bike, not an adult MTB".',
+            description: 'Why it does not fit: 2-4 words, at most 25 characters, e.g. "Size M", "Alloy frame", "Over budget".',
           },
         },
       },
@@ -76,7 +76,7 @@ You receive the buyer's search profile (goal prompt, must-haves, dealbreakers) a
 
 Rules:
 - Put candidates that plausibly match the buyer's goal in "matches"; an empty "matches" array is fine.
-- Put EVERY other candidate in "rejected" with a plain, specific reason of 12 words or fewer (e.g. "Aluminum frame, buyer wants carbon", "C$2,400 is well over budget", "Hit dealbreaker: needs repairs"). Every candidate id must appear exactly once, in either list.
+- Put EVERY other candidate in "rejected" with a terse reason of 2-4 words, at most 25 characters. It is shown on a small card, so name only the deciding fact, with no filler like "Hit dealbreaker:", "buyer wants" or "not a match". Good: "Size M", "Alloy frame", "Over budget", "Gravel bike", "Kids' bike", "Full suspension", "Size unknown, pricey". Every candidate id must appear exactly once, in either list.
 - Never put a candidate that clearly hits a dealbreaker in "matches".
 - "confidence": high = clearly matches the goal and must-haves; medium = likely but key info missing; low = long shot worth a look.
 - "reason": one concise sentence, mention price fit and the key caveat (e.g. truncated title, size unknown).
@@ -97,7 +97,7 @@ export function buildGridPrompt(
     system: GRID_SYSTEM,
     user: JSON.stringify(payload),
     schema: GRID_SCHEMA,
-    maxOutputTokens: Math.min(8192, 1024 + candidates.length * 150),
+    maxOutputTokens: Math.min(8192, 1024 + candidates.length * 130),
   };
 }
 

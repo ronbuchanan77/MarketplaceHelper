@@ -60,12 +60,8 @@ export function cardLines(anchor: HTMLElement): string[] {
     .split('\n')
     .map((s) => s.trim())
     .filter(Boolean);
-  // Drop our own "Discarded"/"Shortlisted" pill (added by discardMarker) from the card text.
-  const badge = anchor.querySelector(':scope > [data-mph-badge]')?.textContent?.trim();
-  if (badge) {
-    const i = lines.lastIndexOf(badge);
-    if (i >= 0) lines.splice(i, 1);
-  }
+  // discardMarker's note line has no text nodes (its words are CSS generated
+  // content), so innerText never includes our own labels.
   return lines;
 }
 
@@ -140,7 +136,7 @@ const SKIP_TEXT_SELECTOR = [
   '[role="banner"]',
   'nav',
   'header',
-  '[data-mph-badge]',
+  '[data-mph-note]',
 ].join(',');
 
 /**

@@ -37,7 +37,7 @@ html[data-mph-layout] [data-mph-thumb] div {
 html[data-mph-layout] [data-mph-thumb] img {
   width: 100% !important; height: 100% !important; object-fit: cover !important;
 }
-html[data-mph-layout] [data-mph-body] > :not([data-mph-thumb]) {
+html[data-mph-layout] [data-mph-body] > :not([data-mph-thumb]):not([data-mph-note]) {
   margin-top: 0 !important; padding-top: 2px !important; padding-bottom: 0 !important;
 }
 html[data-mph-layout] [data-mph-cell] ${ITEM_LINK_SELECTOR} span {
@@ -63,18 +63,20 @@ html[data-mph-layout="rows"] [data-mph-cell] {
   flex: 1 1 320px !important; width: auto !important; max-width: 560px !important;
   padding: 3px 6px !important; border-bottom: 1px solid rgba(127, 127, 127, 0.18) !important;
 }
-html[data-mph-layout="rows"] [data-mph-badge] {
-  left: auto !important; right: 6px !important; top: 50% !important; transform: translateY(-50%) !important;
-}
 html[data-mph-layout="rows"] [data-mph-body] {
   display: flex !important; flex-direction: row !important;
   align-items: center !important; gap: 10px !important;
+}
+/* The match / not-a-match note sits on its own line, under the text column. */
+html[data-mph-layout="rows"] a[data-mph-body] { flex-wrap: wrap !important; }
+html[data-mph-layout="rows"] [data-mph-note] {
+  margin-left: 66px !important; flex: 1 1 calc(100% - 76px) !important;
 }
 html[data-mph-layout="rows"] [data-mph-thumb] {
   flex: 0 0 56px !important; width: 56px !important; height: 56px !important;
   max-height: 56px !important; border-radius: 6px !important;
 }
-html[data-mph-layout="rows"] [data-mph-body] > :not([data-mph-thumb]) {
+html[data-mph-layout="rows"] [data-mph-body] > :not([data-mph-thumb]):not([data-mph-note]) {
   flex: 1 1 auto !important; min-width: 0 !important; padding: 0 !important;
 }
 html[data-mph-layout="rows"] [data-mph-cell] ${ITEM_LINK_SELECTOR} span {
@@ -86,11 +88,15 @@ let layout: PageLayout = 'normal';
 let timer: number | undefined;
 
 function ensureStyles() {
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  (document.head ?? document.documentElement).appendChild(style);
+  // After an extension reload the page still holds the previous version's
+  // stylesheet; replace its rules rather than keeping stale ones.
+  let style = document.getElementById(STYLE_ID);
+  if (!style) {
+    style = document.createElement('style');
+    style.id = STYLE_ID;
+    (document.head ?? document.documentElement).appendChild(style);
+  }
+  if (style.textContent !== CSS) style.textContent = CSS;
 }
 
 function containsItem(el: Element): boolean {

@@ -8,6 +8,7 @@ import {
   Loader2,
   MousePointerSquareDashed,
   Rows3,
+  Eraser,
   Store,
   X,
 } from 'lucide-react';
@@ -34,6 +35,9 @@ interface Props {
   onOpenMarketplace: () => void;
   onOpenSettings: () => void;
   onDismiss: () => void;
+  /** Listings currently marked Matched / Not Matched on the page (all scans since the last Clear). */
+  pageMarkCounts: { matched: number; notMatched: number };
+  onClearMarks: () => void;
 }
 
 export default function ScanControls({
@@ -49,6 +53,8 @@ export default function ScanControls({
   onOpenMarketplace,
   onOpenSettings,
   onDismiss,
+  pageMarkCounts,
+  onClearMarks,
 }: Props) {
   const busy = status.state === 'selecting' || status.state === 'analyzing';
 
@@ -80,6 +86,25 @@ export default function ScanControls({
       )}
 
       {pageType === 'grid' && <LayoutToggle value={pageLayout} onChange={onLayoutChange} />}
+
+      {pageType === 'grid' && pageMarkCounts.matched + pageMarkCounts.notMatched > 0 && (
+        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span>
+            Marked on page:{' '}
+            <span className="font-medium text-green-700">{pageMarkCounts.matched} matched</span>
+            {' · '}
+            <span className="font-medium text-slate-700">{pageMarkCounts.notMatched} not matched</span>
+          </span>
+          <button
+            onClick={onClearMarks}
+            disabled={busy}
+            title="Remove the Matched / Not Matched marks from the page (Discarded and Shortlisted stay)"
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+          >
+            <Eraser size={12} /> Clear
+          </button>
+        </div>
+      )}
 
       <div className="flex items-center justify-between text-[11px] text-slate-500">
         <span>
