@@ -10,7 +10,7 @@ straight from your browser to the AI provider you choose.
 
 ## Features
 
-- **Side panel UI** – opens from the toolbar icon and stays beside the page.
+- **Side panel UI** – opens from the toolbar icon in the current tab only and stays beside that page; other tabs are left alone.
 - **Grid scan** – drag a rectangle over Marketplace results (or press **Alt+S**). The
   AI returns the matches, with a confidence level, a reason, and key specs.
 - **Detail analysis** – on a single listing, select the text or click

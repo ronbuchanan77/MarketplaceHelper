@@ -1,8 +1,41 @@
-import { pageTypeFromUrl, sendToTab, type StartSelectionResponse } from '../lib/messaging';
+import {
+  pageTypeFromUrl,
+  sendToTab,
+  SIDE_PANEL_PORT,
+  type StartSelectionResponse,
+} from '../lib/messaging';
+import { getSettings, updateSettings } from '../lib/storage';
 
-// Clicking the toolbar icon opens the Side Panel directly.
+// When the last open side panel closes, put the Marketplace page back to
+// Facebook's own layout. Each panel holds a port open; it disconnects on close.
+const openPanels = new Set<chrome.runtime.Port>();
+let resetTimer: ReturnType<typeof setTimeout> | undefined;
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== SIDE_PANEL_PORT) return;
+  openPanels.add(port);
+  clearTimeout(resetTimer);
+  port.onDisconnect.addListener(() => {
+    openPanels.delete(port);
+    if (openPanels.size) return;
+    // Short grace period so a panel reload (disconnect + reconnect) doesn't reset.
+    resetTimer = setTimeout(() => {
+      if (!openPanels.size) resetLayoutToNormal().catch(console.error);
+    }, 500);
+  });
+});
+
+async function resetLayoutToNormal() {
+  if ((await getSettings()).pageLayout !== 'normal') await updateSettings({ pageLayout: 'normal' });
+}
+
+// No panel is open when the browser starts, so don't keep a dense layout from last time.
+chrome.runtime.onStartup.addListener(() => {
+  resetLayoutToNormal().catch(console.error);
+});
+
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
+  configurePanel();
   injectIntoOpenFacebookTabs();
 });
 
@@ -20,14 +53,40 @@ async function injectIntoOpenFacebookTabs() {
       .catch(() => undefined);
   }
 }
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
+
+// ---------- Tab-specific side panel ----------
+// The panel belongs to the tab it was opened in: switching to another tab hides it,
+// and switching back shows it again. There is no window-wide panel (the manifest
+// sets no default_path), so we open it ourselves for the clicked tab.
+
+const PANEL_PATH = 'sidepanel.html';
+
+function configurePanel() {
+  // Earlier versions turned on "open on icon click" (a stored setting), which would
+  // bypass action.onClicked and open the window-wide panel. Turn it off.
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(console.error);
+  chrome.sidePanel.setOptions({ enabled: false }).catch(console.error);
+}
+configurePanel();
+
+/** Opens the panel in one tab only. Must run synchronously in a user-gesture handler. */
+function openPanelInTab(tabId: number) {
+  // Not awaited: open() must be called inside the gesture, and Chrome applies the
+  // two calls in order.
+  chrome.sidePanel.setOptions({ tabId, path: PANEL_PATH, enabled: true }).catch(console.error);
+  chrome.sidePanel.open({ tabId }).catch(console.error);
+}
+
+chrome.action.onClicked.addListener((tab) => {
+  if (tab.id !== undefined) openPanelInTab(tab.id);
+});
 
 // Alt+S: open the side panel (so it can receive results) and start selection mode.
 chrome.commands.onCommand.addListener((command, tab) => {
   if (command !== 'start-selection' || tab?.id === undefined) return;
   const tabId = tab.id;
   // Must be called synchronously inside the user-gesture handler.
-  chrome.sidePanel.open({ tabId }).catch(() => undefined);
+  openPanelInTab(tabId);
 
   const pageType = pageTypeFromUrl(tab.url);
   if (pageType === 'other') return;

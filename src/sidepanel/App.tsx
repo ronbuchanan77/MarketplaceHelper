@@ -71,24 +71,25 @@ export default function App() {
     return onStorageChange(['settings', 'profiles', 'listings', 'lastScans', 'detailScans'], refresh);
   }, []);
 
-  // ---------- Active browser tab ----------
+  // ---------- The panel's own browser tab ----------
+  // The panel is opened for one tab only (see the service worker) and is hidden in
+  // every other tab, so it stays bound to the tab that was active when it opened.
   useEffect(() => {
+    let tabId: number | undefined;
     const refresh = async () => {
-      const [t] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const t =
+        tabId === undefined
+          ? (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
+          : await chrome.tabs.get(tabId).catch(() => undefined);
+      tabId = t?.id;
       setActiveTab({ id: t?.id, url: t?.url });
     };
     refresh();
-    const onUpdated = (tabId: number, info: chrome.tabs.OnUpdatedInfo) => {
-      if (tabId === tabRef.current.id && (info.url || info.status === 'complete')) refresh();
+    const onUpdated = (id: number, info: chrome.tabs.OnUpdatedInfo) => {
+      if (id === tabRef.current.id && (info.url || info.status === 'complete')) refresh();
     };
-    chrome.tabs.onActivated.addListener(refresh);
     chrome.tabs.onUpdated.addListener(onUpdated);
-    chrome.windows.onFocusChanged.addListener(refresh);
-    return () => {
-      chrome.tabs.onActivated.removeListener(refresh);
-      chrome.tabs.onUpdated.removeListener(onUpdated);
-      chrome.windows.onFocusChanged.removeListener(refresh);
-    };
+    return () => chrome.tabs.onUpdated.removeListener(onUpdated);
   }, []);
 
   const pageType = pageTypeFromUrl(activeTab.url);

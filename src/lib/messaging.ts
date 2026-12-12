@@ -48,6 +48,27 @@ export function isFromContentMessage(msg: unknown): msg is FromContentMessage {
   );
 }
 
+// ---------- Side panel lifetime ----------
+
+/**
+ * Name of the port each open side panel keeps connected to the service worker.
+ * The port disconnects when the panel closes, which is how the worker knows.
+ */
+export const SIDE_PANEL_PORT = 'mph-sidepanel';
+
+/**
+ * Keeps a port open to the service worker for as long as this panel is open.
+ * If the worker is shut down while idle the port drops, so reconnect: that wakes
+ * the worker and lets it see the panel close later.
+ */
+export function connectSidePanelPort(): void {
+  const port = chrome.runtime.connect({ name: SIDE_PANEL_PORT });
+  port.onDisconnect.addListener(() => {
+    void chrome.runtime.lastError;
+    setTimeout(connectSidePanelPort, 100);
+  });
+}
+
 // ---------- Helpers ----------
 
 export function pageTypeFromUrl(url: string | undefined): PageType {
