@@ -53,7 +53,7 @@ straight from your browser to the AI provider you choose.
 
    1. Click the MarketplaceHelper icon to open the side panel.
    2. Click the gear icon, choose **Gemini** or **Claude**, and paste your key.
-   3. Optionally change the model. The defaults are `gemini-2.5-flash` and `claude-haiku-4-5`.
+   3. Optionally change the model. The defaults are `gemini-3.8-flash` and `claude-haiku-5-5`.
 
 ## Usage
 

@@ -8,9 +8,9 @@ export type PageLayout = 'normal' | 'compact' | 'rows';
 export interface AppSettings {
   activeProvider: AIProvider;
   geminiApiKey?: string;
-  geminiModel: string; // default: 'gemini-2.5-flash'
+  geminiModel: string; // default: 'gemini-3.8-flash'
   claudeApiKey?: string;
-  claudeModel: string; // default: 'claude-haiku-4-5'
+  claudeModel: string; // default: 'claude-haiku-5-5'
   activeProfileId: string;
   dimDiscardedOnPage: boolean; // default: true
   pageLayout: PageLayout; // default: 'normal'

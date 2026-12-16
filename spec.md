@@ -55,11 +55,11 @@ Users can create, edit, switch between, and delete **Search Profiles** in the Si
 - **BYOK (Bring Your Own Key):** Stored securely in `chrome.storage.local` (never transmitted anywhere except the official provider API endpoints).
 - **Supported Providers & Default Models:**
   - **Google Gemini:**
-    - Fast / Low-Cost Default: `gemini-2.5-flash` (ideal for grid scans and detail text extraction)
-    - Deep Reasoning Option: `gemini-2.5-pro`
+    - Fast / Low-Cost Default: `gemini-3.8-flash` (ideal for grid scans and detail text extraction)
+    - Deep Reasoning Option: `gemini-3.1-pro-preview`
   - **Anthropic Claude:**
-    - Fast / Low-Cost Default: `claude-haiku-4-5`
-    - Deep Reasoning Option: `claude-sonnet-4-6`
+    - Fast / Low-Cost Default: `claude-haiku-5-5`
+    - Deep Reasoning Option: `claude-sonnet-5-5`
 - **Strict Payload Minimization:**
   - **Never** capture screenshots, base64 images, `<img>` tags, SVGs, or raw HTML markup.
   - Strip tracking query parameters (`?ref=...`) from URLs; pass only the numeric `listingId` to the LLM and reconstruct the URL locally in the extension.
@@ -74,9 +74,9 @@ export type AIProvider = 'gemini' | 'claude';
 export interface AppSettings {
   activeProvider: AIProvider;
   geminiApiKey?: string;
-  geminiModel: string; // default: 'gemini-2.5-flash'
+  geminiModel: string; // default: 'gemini-3.8-flash'
   claudeApiKey?: string;
-  claudeModel: string; // default: 'claude-haiku-4-5'
+  claudeModel: string; // default: 'claude-haiku-5-5'
   activeProfileId: string;
   dimDiscardedOnPage: boolean; // default: true
 }

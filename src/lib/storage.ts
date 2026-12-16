@@ -9,11 +9,20 @@ import type {
   StorageSchema,
 } from '../types';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
-export const DEFAULT_CLAUDE_MODEL = 'claude-haiku-4-5';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+export const DEFAULT_CLAUDE_MODEL = 'claude-haiku-5-5';
 
-export const GEMINI_MODEL_OPTIONS = ['gemini-2.5-flash', 'gemini-2.5-pro'];
-export const CLAUDE_MODEL_OPTIONS = ['claude-haiku-4-5', 'claude-sonnet-4-6'];
+// Index 0 is the fast default; index 1 is the deeper-reasoning option.
+export const GEMINI_MODEL_OPTIONS = ['gemini-3.8-flash', 'gemini-3.1-pro-preview'];
+export const CLAUDE_MODEL_OPTIONS = ['claude-haiku-5-5', 'claude-sonnet-5-5'];
+
+/** Model ids that were defaults or options in earlier builds and are now retired. */
+const RETIRED_MODEL_MAP: Record<string, string> = {
+  'gemini-2.5-flash': DEFAULT_GEMINI_MODEL,
+  'gemini-2.5-pro': GEMINI_MODEL_OPTIONS[1],
+  'claude-haiku-4-5': DEFAULT_CLAUDE_MODEL,
+  'claude-sonnet-4-6': CLAUDE_MODEL_OPTIONS[1],
+};
 
 const now = Date.now();
 
@@ -107,7 +116,17 @@ async function loadAllLocked(): Promise<StorageSchema> {
   if (!profiles.some((p) => p.id === settings.activeProfileId)) {
     settings.activeProfileId = profiles[0].id;
   }
-  if (!raw.settings || raw.settings.activeProfileId !== settings.activeProfileId) {
+  // Swap retired model ids saved by earlier builds for their current equivalents.
+  const geminiRetired = RETIRED_MODEL_MAP[settings.geminiModel] !== undefined;
+  const claudeRetired = RETIRED_MODEL_MAP[settings.claudeModel] !== undefined;
+  if (geminiRetired) settings.geminiModel = RETIRED_MODEL_MAP[settings.geminiModel];
+  if (claudeRetired) settings.claudeModel = RETIRED_MODEL_MAP[settings.claudeModel];
+  if (
+    !raw.settings ||
+    raw.settings.activeProfileId !== settings.activeProfileId ||
+    geminiRetired ||
+    claudeRetired
+  ) {
     patch.settings = settings;
   }
 

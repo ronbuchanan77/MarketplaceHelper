@@ -1,0 +1,23 @@
+MarketplaceHelper demo - silent cut marks (mm:ss.s)
+
+00:00.5  Intro: Marketplace search results with the side panel open
+00:05.1  Search profiles: switch to "Bunkhouse Camper" and view its criteria
+00:16.4  Create profile "Trail Bike under $2,000" (prompt, must-haves, dealbreakers)
+00:34.2  Edit profile: rename to "$2,500" and raise budget
+00:46.1  Delete the "Bunkhouse Camper" profile, switch to Trail Bike
+00:57.2  Page layout: Compact (smaller cards and thumbnails)
+01:01.9  Page layout: Rows (one listing per line)
+01:06.6  Back to Compact for scanning
+01:10.3  Select Grid Area and drag over 12 listings
+01:17.6  Asking Gemini (wait shortened)
+01:22.6  Results: 5 matches in the panel, matched / not matched on the page
+01:26.1  Page marks on the cards
+01:30.7  Rows view: full "Not Matched - reason" labels, scroll through
+01:52.2  Back to Compact
+01:55.0  Scroll the match list
+02:01.6  Shortlist the top match
+02:05.0  Discard a match (dimmed on page)
+02:11.9  Shortlist tab
+02:16.6  Discarded tab
+02:21.3  Back to Matches
+02:25.5  End
