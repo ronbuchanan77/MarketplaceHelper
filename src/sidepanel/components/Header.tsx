@@ -1,4 +1,4 @@
-import { Pencil, Plus, Settings, ShoppingBag } from 'lucide-react';
+import { Info, Pencil, Plus, Settings, ShoppingBag } from 'lucide-react';
 import type { SearchProfile } from '../../types';
 
 interface Props {
@@ -8,6 +8,7 @@ interface Props {
   onEditProfile: () => void;
   onNewProfile: () => void;
   onOpenSettings: () => void;
+  onOpenAbout: () => void;
 }
 
 const iconBtn =
@@ -20,6 +21,7 @@ export default function Header({
   onEditProfile,
   onNewProfile,
   onOpenSettings,
+  onOpenAbout,
 }: Props) {
   return (
     <header className="border-b border-slate-200 bg-white px-3 py-2.5">
@@ -28,9 +30,14 @@ export default function Header({
           <ShoppingBag size={16} className="text-blue-600" />
           MarketplaceHelper
         </div>
-        <button className={iconBtn} onClick={onOpenSettings} title="Settings" aria-label="Settings">
-          <Settings size={16} />
-        </button>
+        <div className="flex items-center gap-1">
+          <button className={iconBtn} onClick={onOpenAbout} title="About" aria-label="About">
+            <Info size={16} />
+          </button>
+          <button className={iconBtn} onClick={onOpenSettings} title="Settings" aria-label="Settings">
+            <Settings size={16} />
+          </button>
+        </div>
       </div>
       <div className="flex items-center gap-1">
         <label htmlFor="profile-select" className="sr-only">

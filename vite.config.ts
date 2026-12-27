@@ -1,10 +1,22 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-// Copies the root manifest.json into dist/ so `dist/` can be loaded unpacked.
+const manifest = JSON.parse(readFileSync(resolve(import.meta.dirname, 'manifest.json'), 'utf8'));
+
+// "0.1.0 (57), 27 Dec 2026": the version, the build number (the commit count) and the build date.
+const build = execFileSync('git', ['rev-list', '--count', 'HEAD'], {
+  cwd: import.meta.dirname,
+  encoding: 'utf8',
+}).trim();
+const now = new Date();
+const month = now.toLocaleString('en-US', { month: 'short' });
+const versionName = `${manifest.version} (${build}), ${now.getDate()} ${month} ${now.getFullYear()}`;
+
+// Writes manifest.json, with the version name added, into dist/ so `dist/` can be loaded unpacked.
 function copyManifest(): Plugin {
   return {
     name: 'mph-copy-manifest',
@@ -12,7 +24,7 @@ function copyManifest(): Plugin {
       this.emitFile({
         type: 'asset',
         fileName: 'manifest.json',
-        source: readFileSync(resolve(import.meta.dirname, 'manifest.json'), 'utf8'),
+        source: JSON.stringify({ ...manifest, version_name: versionName }, null, 2),
       });
     },
   };

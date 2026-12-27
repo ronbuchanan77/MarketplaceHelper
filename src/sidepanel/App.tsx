@@ -38,6 +38,7 @@ import type {
 } from '../types';
 import DiscardedTab from './components/DiscardedTab';
 import Header from './components/Header';
+import AboutModal from './components/AboutModal';
 import MatchList, { type ListingInfo } from './components/MatchList';
 import ProfileModal from './components/ProfileModal';
 import ScanControls, { type ScanStatus } from './components/ScanControls';
@@ -45,7 +46,7 @@ import SettingsModal from './components/SettingsModal';
 import ShortlistTab from './components/ShortlistTab';
 
 type Tab = 'matches' | 'shortlist' | 'discarded';
-type ModalState = { kind: 'settings' } | { kind: 'profile'; isNew: boolean } | null;
+type ModalState = { kind: 'about' } | { kind: 'settings' } | { kind: 'profile'; isNew: boolean } | null;
 
 const MARKETPLACE_URL = 'https://www.facebook.com/marketplace/';
 
@@ -381,6 +382,7 @@ export default function App() {
         onEditProfile={() => setModal({ kind: 'profile', isNew: false })}
         onNewProfile={() => setModal({ kind: 'profile', isNew: true })}
         onOpenSettings={() => setModal({ kind: 'settings' })}
+        onOpenAbout={() => setModal({ kind: 'about' })}
       />
 
       <ScanControls
@@ -450,6 +452,7 @@ export default function App() {
         )}
       </main>
 
+      {modal?.kind === 'about' && <AboutModal onClose={() => setModal(null)} />}
       {modal?.kind === 'settings' && (
         <SettingsModal
           settings={settings}
