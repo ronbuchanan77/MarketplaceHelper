@@ -106,7 +106,7 @@ npm run build       # typecheck + build side panel/service worker + content scri
 | `src/lib/storage.ts` | Typed `chrome.storage.local` helpers and default profiles |
 | `src/sidepanel/` | React + Tailwind side panel UI |
 
-See [`spec.md`](spec.md) and [`claude.md`](claude.md) for the full spec and
+See [`spec.md`](spec.md) and [`CLAUDE.md`](CLAUDE.md) for the full spec and
 implementation notes.
 
 ## Troubleshooting
